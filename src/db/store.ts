@@ -156,11 +156,34 @@ export class Store {
       .run(row as unknown as Record<string, unknown>);
   }
 
+  /** 图库条件查询：提示词模糊、时间段、收藏过滤 + 分页。 */
+  queryImages(filter: {
+    q?: string | undefined; from?: string | undefined; to?: string | undefined;
+    favorite?: boolean | undefined;
+    offset?: number | undefined; limit?: number | undefined;
+  }): { items: ImageRow[]; total: number } {
+    const where: string[] = [];
+    const args: Record<string, unknown> = {};
+    if (filter.q?.trim()) {
+      where.push("prompt LIKE @q");
+      args.q = `%${filter.q.trim().replace(/[%_]/g, (m) => `\\${m}`)}%`;
+    }
+    if (filter.from) { where.push("created_at >= @from"); args.from = `${filter.from}T00:00:00`; }
+    if (filter.to) { where.push("created_at <= @to"); args.to = `${filter.to}T23:59:59.999`; }
+    if (filter.favorite) where.push("favorite = 1");
+    const whereSql = where.length ? `WHERE ${where.join(" AND ")}` : "";
+    const total = (this.db.prepare(`SELECT COUNT(*) n FROM images ${whereSql}`)
+      .get(args) as { n: number }).n;
+    const limit = Math.min(Math.max(1, filter.limit ?? 60), 200);
+    const offset = Math.max(0, filter.offset ?? 0);
+    const items = this.db.prepare(
+      `SELECT * FROM images ${whereSql} ORDER BY created_at DESC LIMIT @limit OFFSET @offset`)
+      .all({ ...args, limit, offset }) as ImageRow[];
+    return { items, total };
+  }
+
   listImages(limit = 60, favoriteOnly = false): ImageRow[] {
-    const sql = favoriteOnly
-      ? "SELECT * FROM images WHERE favorite = 1 ORDER BY created_at DESC LIMIT ?"
-      : "SELECT * FROM images ORDER BY created_at DESC LIMIT ?";
-    return this.db.prepare(sql).all(limit) as ImageRow[];
+    return this.queryImages({ favorite: favoriteOnly, limit }).items;
   }
 
   imagesByJob(jobId: string): ImageRow[] {

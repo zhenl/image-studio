@@ -365,3 +365,49 @@ describe("批量删除任务（存在项分支）", () => {
     expect((await app.inject({ method: "GET", url: `/api/v1/jobs/${jobId}` })).statusCode).toBe(404);
   });
 });
+
+describe("图库分页与条件查询", () => {
+  async function genOne(prompt: string): Promise<void> {
+    await app.inject({ method: "POST", url: "/api/v1/generate",
+      payload: { prompt, width: 512, height: 512, steps: 4, seed: 1 } });
+  }
+
+  it("分页：limit/offset/total 正确", async () => {
+    await genOne("page 测试猫");
+    const r1 = (await app.inject({ method: "GET", url: "/api/v1/gallery?limit=1&offset=0" })).json();
+    expect(r1.total).toBeGreaterThanOrEqual(1);
+    expect(r1.items).toHaveLength(1);
+    const r2 = (await app.inject({ method: "GET", url: `/api/v1/gallery?limit=1&offset=${r1.total}` })).json();
+    expect(r2.items).toHaveLength(0);
+  });
+
+  it("提示词模糊查询", async () => {
+    const r = (await app.inject({ method: "GET", url: "/api/v1/gallery?q=测试猫" })).json();
+    expect(r.total).toBeGreaterThanOrEqual(1);
+    expect(r.items.every((i: { prompt: string }) => i.prompt.includes("测试猫"))).toBe(true);
+    const none = (await app.inject({ method: "GET", url: "/api/v1/gallery?q=绝不存在的词xyz" })).json();
+    expect(none.total).toBe(0);
+  });
+
+  it("时间段查询（当天命中，超界为空）", async () => {
+    const today = new Date().toISOString().slice(0, 10);
+    const hit = (await app.inject({ method: "GET", url: `/api/v1/gallery?from=${today}&to=${today}` })).json();
+    expect(hit.total).toBeGreaterThanOrEqual(1);
+    const miss = (await app.inject({ method: "GET", url: "/api/v1/gallery?from=2020-01-01&to=2020-01-02" })).json();
+    expect(miss.total).toBe(0);
+    // 非法日期格式被忽略（不影响查询）
+    const bad = (await app.inject({ method: "GET", url: "/api/v1/gallery?from=not-a-date" })).json();
+    expect(bad.total).toBeGreaterThan(0);
+  });
+
+  it("组合条件：收藏 + 查询", async () => {
+    await genOne("收藏组合测试");
+    const list = (await app.inject({ method: "GET", url: "/api/v1/gallery?q=收藏组合测试" })).json();
+    const id = list.items[0].id;
+    await app.inject({ method: "POST", url: `/api/v1/gallery/${id}/favorite`, payload: { favorite: true } });
+    const fav = (await app.inject({ method: "GET", url: "/api/v1/gallery?q=收藏组合测试&favorite=1" })).json();
+    expect(fav.total).toBe(1);
+    const notFav = (await app.inject({ method: "GET", url: `/api/v1/gallery?from=2020-01-01&to=2020-01-01&q=收藏组合测试&favorite=1` })).json();
+    expect(notFav.total).toBe(0);
+  });
+});

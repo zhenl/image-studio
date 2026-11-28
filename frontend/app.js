@@ -263,16 +263,36 @@ function subscribeJob(jobId) {
 }
 
 /* ============ 图库 / 任务 / 状态 ============ */
-const galleryState = { selectMode: false, selIds: new Set() };
+const galleryState = {
+  selectMode: false, selIds: new Set(),
+  page: 0, pageSize: 60, total: 0,
+  filter: { q: "", from: "", to: "", favorite: false },
+};
 state.galleryCache = [];
+
+function galleryQuery() {
+  const p = new URLSearchParams({ limit: String(galleryState.pageSize), offset: String(galleryState.page * galleryState.pageSize) });
+  const f = galleryState.filter;
+  if (f.q.trim()) p.set("q", f.q.trim());
+  if (f.from) p.set("from", f.from);
+  if (f.to) p.set("to", f.to);
+  if (f.favorite) p.set("favorite", "1");
+  return p.toString();
+}
 
 async function refreshGallery() {
   try {
-    const data = await api("/gallery?limit=60");
+    const data = await api(`/gallery?${galleryQuery()}`);
+    galleryState.total = data.total ?? data.items.length;
     state.galleryCache = data.items || [];
     const grid = $("galleryGrid");
     grid.innerHTML = "";
-    $("galleryCount").textContent = state.galleryCache.length ? `${state.galleryCache.length} 张` : "";
+    const start = galleryState.total ? galleryState.page * galleryState.pageSize + 1 : 0;
+    const shown = start + state.galleryCache.length - 1;
+    $("galleryCount").textContent = `${shown} / ${galleryState.total} 张`;
+    renderGalleryPager();
+    $("gpPrev").disabled = galleryState.page === 0;
+    $("gpNext").disabled = start + galleryState.pageSize > galleryState.total;
     for (const im of state.galleryCache) {
       const cell = document.createElement("div");
       cell.className = "result-cell";
@@ -297,6 +317,31 @@ async function refreshGallery() {
       grid.appendChild(cell);
     }
   } catch { /* 静默 */ }
+}
+
+function renderGalleryPager() {
+  const pages = Math.max(1, Math.ceil(galleryState.total / galleryState.pageSize));
+  $("gpInfo").textContent = `第 ${galleryState.page + 1} / ${pages} 页`;
+}
+
+async function galleryGoto(delta) {
+  const pages = Math.max(1, Math.ceil(galleryState.total / galleryState.pageSize));
+  const next = Math.min(Math.max(0, galleryState.page + delta), pages - 1);
+  if (next === galleryState.page) return;
+  galleryState.page = next;
+  await refreshGallery();
+}
+
+async function galleryApplyFilter() {
+  galleryState.filter = {
+    q: $("gfQ").value, from: $("gfFrom").value, to: $("gfTo").value,
+    favorite: $("gfFav").checked,
+  };
+  galleryState.page = 0;
+  await refreshGallery();
+  const active = galleryState.filter.q || galleryState.filter.from
+    || galleryState.filter.to || galleryState.filter.favorite;
+  toast(active ? `共 ${galleryState.total} 张符合条件` : `全部 ${galleryState.total} 张`);
 }
 
 function setGallerySelectMode(on) {
@@ -767,7 +812,20 @@ function bindEvents() {
   $("btnGenerate").onclick = doGenerate;
   $("btnQueue").onclick = doQueue;
   // 图库多选
-  $("btnGallerySelect").onclick = () => setGallerySelectMode(true);
+  $("gfApply").onclick = galleryApplyFilter;
+$("gfQ").addEventListener("keydown", (e) => { if (e.key === "Enter") galleryApplyFilter(); });
+$("gfReset").onclick = async () => {
+  $("gfQ").value = ""; $("gfFrom").value = ""; $("gfTo").value = ""; $("gfFav").checked = false;
+  await galleryApplyFilter();
+};
+$("gpPrev").onclick = () => galleryGoto(-1);
+$("gpNext").onclick = () => galleryGoto(1);
+$("gpSize").addEventListener("change", async (e) => {
+  galleryState.pageSize = Number(e.target.value) || 60;
+  galleryState.page = 0;
+  await refreshGallery();
+});
+$("btnGallerySelect").onclick = () => setGallerySelectMode(true);
   $("btnGalleryCancelSel").onclick = () => setGallerySelectMode(false);
   $("btnGalleryZip").onclick = batchZip;
   $("btnGalleryBatchDel").onclick = batchDeleteGallery;

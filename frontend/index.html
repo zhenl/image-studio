@@ -137,7 +137,15 @@
       <div id="canvasStrip" class="canvas-strip hidden"></div>
     </div>
     <div class="tab-pane" id="pane-gallery">
-      <div class="toolbar">
+      <div class="toolbar gallery-filter">
+        <input type="text" id="gfQ" placeholder="提示词搜索…" style="width:180px">
+        <input type="date" id="gfFrom" title="起始日期">
+        <span class="muted">至</span>
+        <input type="date" id="gfTo" title="结束日期">
+        <label class="muted" style="display:flex;align-items:center;gap:4px">
+          <input type="checkbox" id="gfFav"> 仅收藏</label>
+        <button class="btn ghost small" id="gfApply">查询</button>
+        <button class="btn ghost small" id="gfReset">重置</button>
         <button class="btn ghost small" id="btnGallerySelect">选择</button>
         <span class="muted" id="galleryCount"></span>
       </div>
@@ -147,6 +155,14 @@
         <button class="btn ghost small" id="btnGalleryCancelSel">取消选择</button>
       </div>
       <div id="galleryGrid" class="results-grid"></div>
+      <div class="toolbar gallery-pager">
+        <button class="btn ghost small" id="gpPrev">← 上一页</button>
+        <span class="muted" id="gpInfo"></span>
+        <button class="btn ghost small" id="gpNext">下一页 →</button>
+        <select id="gpSize" title="每页数量" style="width:70px">
+          <option>24</option><option selected>60</option><option>120</option>
+        </select>
+      </div>
     </div>
     <div class="tab-pane" id="pane-jobs">
       <div class="toolbar">

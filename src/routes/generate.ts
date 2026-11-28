@@ -167,9 +167,20 @@ export function generateRoutes(app: FastifyInstance, ctx: AppContext): void {
 
   // ---------- 图库 ----------
   app.get("/gallery", async (req) => {
-    const q = req.query as { limit?: string; favorite?: string };
-    const items = store.listImages(Number(q.limit ?? 60) || 60, q.favorite === "1");
-    return { items };
+    const q = req.query as {
+      limit?: string; offset?: string; favorite?: string; q?: string; from?: string; to?: string;
+    };
+    // 日期格式校验（YYYY-MM-DD），非法值忽略
+    const date = (v: string | undefined): string | undefined =>
+      v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : undefined;
+    const filter = {
+      q: q.q, from: date(q.from), to: date(q.to),
+      favorite: q.favorite === "1",
+      limit: Math.min(Number(q.limit ?? 60) || 60, 200),
+      offset: Math.max(Number(q.offset ?? 0) || 0, 0),
+    };
+    const { items, total } = store.queryImages(filter);
+    return { items, total, limit: filter.limit, offset: filter.offset };
   });
 
   app.post("/gallery/:id/favorite", (req, reply) => {
